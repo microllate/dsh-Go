@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../l10n/l10n.dart';
+import '../../tavern/deferred_tavern.dart';
 import '../../tavern/tavern_provider.dart';
 import '../common/app_dialog.dart';
 
@@ -86,16 +87,48 @@ Future<void> importTavernChats(BuildContext context, WidgetRef ref, String chara
   );
 }
 
+final _activeChatExports = <Tavern>{};
+
 /// Exports [chatId] as ST .jsonl files named after [title] and shares them.
 Future<void> exportTavernChat(BuildContext context, WidgetRef ref, String chatId, {required String title}) async {
   final l10n = context.l10n;
   final messenger = ScaffoldMessenger.of(context);
   final sink = ref.read(tavernChatSinkProvider);
+  final tavern = ref.read(tavernProvider);
+  if (!_activeChatExports.add(tavern)) return;
+  final fileName = tavernChatFileName(title);
+  Directory? destination;
   try {
-    final files = await ref.read(tavernProvider).exportChat(chatId, fileName: tavernChatFileName(title));
-    await sink(files);
+    if (tavern is DeferredTavern || tavern is TavernEngine) {
+      destination = await (await getTemporaryDirectory()).createTemp('tavern_export_');
+      final paths = switch (tavern) {
+        DeferredTavern() => await tavern.exportChatToDirectory(chatId, destination.path, fileName: fileName),
+        TavernEngine() => await tavern.exportChatToDirectory(chatId, destination.path, fileName: fileName),
+        _ => null,
+      };
+      if (!context.mounted) return;
+      if (paths != null) {
+        final shared = [for (final path in paths) XFile(path, mimeType: tavernFileMime(path))];
+        await SharePlus.instance.share(ShareParams(files: shared));
+        // A share target can still be reading the files after the sheet closes.
+        destination = null;
+        return;
+      }
+    }
+    await sink(await tavern.exportChat(chatId, fileName: fileName));
   } on Object {
-    messenger.showSnackBar(SnackBar(content: Text(l10n.tavernExportChatFailed)));
+    if (messenger.mounted) {
+      messenger.showSnackBar(SnackBar(content: Text(l10n.tavernExportChatFailed)));
+    }
+  } finally {
+    _activeChatExports.remove(tavern);
+    if (destination != null) {
+      try {
+        await destination.delete(recursive: true);
+      } on FileSystemException {
+        // The export cache can be reclaimed by the OS.
+      }
+    }
   }
 }
 

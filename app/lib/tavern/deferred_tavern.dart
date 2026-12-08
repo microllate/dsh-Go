@@ -112,6 +112,12 @@ class DeferredTavern implements Tavern {
     Map<String, String> lorebookIds = const {},
   }) async => (await _ready).importChats(characterId, files, lorebookIds: lorebookIds);
 
+  Future<List<String>?> exportChatToDirectory(String chatId, String destination, {required String fileName}) async {
+    final tavern = await _ready;
+    if (tavern is! TavernEngine) return null;
+    return tavern.exportChatToDirectory(chatId, destination, fileName: fileName);
+  }
+
   @override
   Future<List<TavernChatFile>> exportChat(String chatId, {String? fileName}) async =>
       (await _ready).exportChat(chatId, fileName: fileName);

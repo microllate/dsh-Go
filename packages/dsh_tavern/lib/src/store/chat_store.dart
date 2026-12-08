@@ -213,11 +213,11 @@ class StoredAgentRun {
 /// Only committed writes emit [changes]. The Tavern facade owns subscriptions
 /// and combines these notifications with the character-file library.
 class ChatStore {
-  ChatStore._(this._db, {DateTime Function()? clock, String Function()? createId})
+  ChatStore._(this._db, {DateTime Function()? clock, String Function()? createId, bool initialize = true})
     : _clock = clock ?? DateTime.now,
       _createId = createId ?? _newId {
     try {
-      _initialize();
+      if (initialize) _initialize();
     } catch (_) {
       _db.close();
       rethrow;
@@ -227,6 +227,18 @@ class ChatStore {
   factory ChatStore.open(String path, {DateTime Function()? clock, String Function()? createId}) {
     File(path).parent.createSync(recursive: true);
     return ChatStore._(sqlite3.open(path), clock: clock, createId: createId);
+  }
+
+  /// Reads a consistent snapshot without running recovery or blocking writers.
+  static T readSnapshot<T>(String path, T Function(ChatStore) read) {
+    final db = sqlite3.open(path, mode: OpenMode.readOnly);
+    try {
+      db.execute('PRAGMA busy_timeout = 5000');
+      db.execute('BEGIN');
+      return read(ChatStore._(db, initialize: false));
+    } finally {
+      db.close();
+    }
   }
 
   factory ChatStore.inMemory({DateTime Function()? clock, String Function()? createId}) {

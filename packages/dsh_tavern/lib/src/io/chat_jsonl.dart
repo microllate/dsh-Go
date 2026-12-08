@@ -4,6 +4,7 @@
 // 7e8663cd9c184a550b37238218bdd32c6efc68e9. Message variables[] are mapped
 // from this project's roleplay-compat.md §7; no JS-Slash-Runner source is used.
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import '../api.dart';
@@ -269,6 +270,47 @@ final class ChatJsonlCodec {
     String? fileName,
     Map<String, TavernUsage?> usageOverrides = const {},
   }) => _ExportTree(store, chatId, fileName, _createIntegrity, usageOverrides: usageOverrides).documents();
+
+  List<String> writeChat(
+    ChatStore store,
+    String chatId,
+    String directory, {
+    required String fileName,
+    required Map<String, TavernUsage?> usageOverrides,
+  }) {
+    final encoder = JsonUtf8Encoder();
+    return [
+      for (final (name, header, messages) in _ExportTree(
+        store,
+        chatId,
+        fileName,
+        _createIntegrity,
+        usageOverrides: usageOverrides,
+      ).rows())
+        _writeChatFile(directory, name, header, messages, encoder),
+    ];
+  }
+}
+
+String _writeChatFile(
+  String directory,
+  String name,
+  Map<String, Object?> header,
+  Iterable<Map<String, Object?>> messages,
+  JsonUtf8Encoder encoder,
+) {
+  final path = '$directory/$name';
+  final file = File(path).openSync(mode: FileMode.write);
+  try {
+    file.writeFromSync(encoder.convert(header));
+    for (final message in messages) {
+      file.writeByteSync(10);
+      file.writeFromSync(encoder.convert(message));
+    }
+  } finally {
+    file.closeSync();
+  }
+  return path;
 }
 
 const _namespace = 'chatJsonl';
@@ -283,7 +325,7 @@ final class _ExportJob {
     this.keepEmptyVariables = false,
     this.unusedTails = const {},
   });
-  final List<StoredNode> path;
+  final List<StoredTreeLink> path;
   final Map<String, Object?> header;
   final String proposedName;
   final String sourceFileName;
@@ -301,10 +343,9 @@ final class _ExportTree {
     Map<String, TavernUsage?> usageOverrides = const {},
   }) : usageOverrides = Map.unmodifiable(usageOverrides) {
     chat = store.chat(chatId);
-    nodes = store.allNodes(chatId);
-    for (final node in nodes) {
-      byId[node.message.nodeId] = node;
-      children.putIfAbsent(node.message.parentId, () => []).add(node);
+    byId = store.treeLinks(chatId)..removeWhere((_, link) => link.deleted);
+    for (final link in byId.values) {
+      children.putIfAbsent(link.parentId, () => []).add(link);
     }
     sourceFiles = _sourceFiles(chat.metadata);
   }
@@ -314,10 +355,9 @@ final class _ExportTree {
   final String Function() createIntegrity;
   final Map<String, TavernUsage?> usageOverrides;
   late final StoredChat chat;
-  late final List<StoredNode> nodes;
   late final List<Map<String, Object?>> sourceFiles;
-  final byId = <String, StoredNode>{};
-  final children = <String?, List<StoredNode>>{};
+  late final Map<String, StoredTreeLink> byId;
+  final children = <String?, List<StoredTreeLink>>{};
   final states = <String, Map<String, Object?>>{};
   final aliases = <String, String>{};
   final branchLinks = <String, List<String>>{};
@@ -341,8 +381,8 @@ final class _ExportTree {
     return {'user_name': 'unused', 'character_name': 'unused', 'chat_metadata': _clone(chat.metadata)};
   }
 
-  List<StoredNode> _pathTo(String? leaf) {
-    final reversed = <StoredNode>[];
+  List<StoredTreeLink> _pathTo(String? leaf) {
+    final reversed = <StoredTreeLink>[];
     final visited = <String>{};
     var id = leaf;
     while (id != null) {
@@ -354,29 +394,34 @@ final class _ExportTree {
         throw StateError('The stored message path references an absent node.');
       }
       reversed.add(node);
-      id = node.message.parentId;
+      id = node.parentId;
     }
     return reversed.reversed.toList();
   }
 
-  List<StoredNode> _retainedPath(Object? value) {
-    final result = <StoredNode>[];
+  List<StoredTreeLink> _retainedPath(Object? value) {
+    final result = <StoredTreeLink>[];
     if (value is! List<Object?>) {
       return result;
     }
     String? parent;
     for (final id in value) {
       final node = id is String ? byId[id] : null;
-      if (node == null || node.message.parentId != parent) {
+      if (node == null || node.parentId != parent) {
         break;
       }
       result.add(node);
-      parent = node.message.nodeId;
+      parent = node.nodeId;
     }
     return result;
   }
 
-  List<StChatDocument> documents() {
+  List<StChatDocument> documents() => [
+    for (final (name, header, messages) in rows())
+      StChatDocument(fileName: name, header: header, messages: messages.toList()),
+  ];
+
+  Iterable<(String, Map<String, Object?>, Iterable<Map<String, Object?>>)> rows() sync* {
     final current = _pathTo(chat.currentLeafId);
     var mainSource = -1;
     for (var index = 0; index < sourceFiles.length; index++) {
@@ -388,7 +433,9 @@ final class _ExportTree {
       }
     }
     final source = mainSource < 0 ? <String, Object?>{} : sourceFiles[mainSource];
-    final mainHeader = source.isEmpty ? _headerFor(current.isEmpty ? null : current.last) : _map(source['header']);
+    final mainHeader = source.isEmpty
+        ? _headerFor(current.isEmpty ? null : store.node(chatId, current.last.nodeId))
+        : _map(source['header']);
     final mainName =
         requestedName ??
         (source['fileName'] as String?) ??
@@ -421,10 +468,10 @@ final class _ExportTree {
       );
     }
     final covered = <String>{};
-    void cover(List<StoredNode> path) {
+    void cover(List<StoredTreeLink> path) {
       for (final node in path) {
-        for (final sibling in children[node.message.parentId] ?? const <StoredNode>[]) {
-          covered.add(sibling.message.nodeId);
+        for (final sibling in children[node.parentId] ?? const <StoredTreeLink>[]) {
+          covered.add(sibling.nodeId);
         }
       }
     }
@@ -432,26 +479,26 @@ final class _ExportTree {
     for (final job in jobs) {
       cover(job.path);
     }
-    for (final node in nodes) {
-      if (covered.contains(node.message.nodeId)) {
+    for (final node in byId.values) {
+      if (covered.contains(node.nodeId)) {
         continue;
       }
       var end = node;
       final visited = <String>{};
-      while ((children[end.message.nodeId] ?? const <StoredNode>[]).isNotEmpty) {
-        if (!visited.add(end.message.nodeId)) {
+      while ((children[end.nodeId] ?? const <StoredTreeLink>[]).isNotEmpty) {
+        if (!visited.add(end.nodeId)) {
           throw StateError('The remembered path contains a cycle.');
         }
         final selected = end.selectedChildId;
-        final child = selected == null ? children[end.message.nodeId]!.first : byId[selected];
-        if (child == null || child.message.parentId != end.message.nodeId) {
+        final child = selected == null ? children[end.nodeId]!.first : byId[selected];
+        if (child == null || child.parentId != end.nodeId) {
           throw StateError('The remembered selection is not a child of its node.');
         }
         end = child;
       }
-      final path = _pathTo(end.message.nodeId);
+      final path = _pathTo(end.nodeId);
       final name = '${_stem(mainName)}-branch-${jobs.length}';
-      jobs.add(_ExportJob(path, _headerFor(end), name, name));
+      jobs.add(_ExportJob(path, _headerFor(store.node(chatId, end.nodeId)), name, name));
       cover(path);
     }
     final usedNames = <String>{};
@@ -466,9 +513,7 @@ final class _ExportTree {
     }
     for (final job in jobs.skip(1)) {
       var common = 0;
-      while (common < current.length &&
-          common < job.path.length &&
-          current[common].message.nodeId == job.path[common].message.nodeId) {
+      while (common < current.length && common < job.path.length && current[common].nodeId == job.path[common].nodeId) {
         common++;
       }
       final anchor = common < current.length
@@ -477,18 +522,18 @@ final class _ExportTree {
           ? null
           : current.last;
       if (anchor != null) {
-        branchLinks.putIfAbsent(anchor.message.nodeId, () => []).add(_stem(job.fileName));
+        branchLinks.putIfAbsent(anchor.nodeId, () => []).add(_stem(job.fileName));
       }
     }
     final integrities = <String>{};
-    return [
-      for (var index = 0; index < jobs.length; index++)
-        StChatDocument(
-          fileName: jobs[index].fileName,
-          header: _exportHeader(jobs[index], jobs.first.fileName, index == 0, integrities),
-          messages: [for (final node in jobs[index].path) _exportMessage(node, jobs[index].unusedTails)],
-        ),
-    ];
+    for (var index = 0; index < jobs.length; index++) {
+      final job = jobs[index];
+      yield (
+        job.fileName,
+        _exportHeader(job, jobs.first.fileName, index == 0, integrities),
+        job.path.map((node) => _exportMessage(node, job.unusedTails)),
+      );
+    }
   }
 
   Map<String, Object?> _exportHeader(_ExportJob job, String mainName, bool isMain, Set<String> integrities) {
@@ -499,7 +544,7 @@ final class _ExportTree {
       metadata = _map(_sourceHeader({'chat_metadata': chat.metadata})['chat_metadata']);
     }
     if (job.path.isNotEmpty) {
-      final state = _state(job.path.last);
+      final state = _state(store.node(chatId, job.path.last.nodeId));
       final variables = state['variables'];
       metadata.remove('variables');
       if (variables is Map<String, Object?>) {
@@ -527,7 +572,7 @@ final class _ExportTree {
     dshgo[_namespace] = {
       ..._map(dshgo[_namespace]),
       'version': 1,
-      'path': [for (final node in job.path) node.message.nodeId],
+      'path': [for (final node in job.path) node.nodeId],
       'sourceFileName': job.sourceFileName,
       'runtimeContext': _canonical(_contextMetadata(metadata)),
     };
@@ -656,8 +701,10 @@ final class _ExportTree {
     return result;
   }
 
-  Map<String, Object?> _exportMessage(StoredNode node, Map<String, Object?> unusedTails) {
-    final family = children[node.message.parentId]!;
+  Map<String, Object?> _exportMessage(StoredTreeLink link, Map<String, Object?> unusedTails) {
+    states.clear();
+    final family = store.children(chatId, link.parentId);
+    final node = family.firstWhere((sibling) => sibling.message.nodeId == link.nodeId);
     final result = {
       ..._messageFields(node),
       'mes': node.message.text,
@@ -697,12 +744,9 @@ Map<String, Object?> _unusedMessageTails(Map<String, Object?> message) {
   });
 }
 
-bool _samePath(List<StoredNode> first, List<StoredNode> second) =>
+bool _samePath(List<StoredTreeLink> first, List<StoredTreeLink> second) =>
     first.length == second.length &&
-    List.generate(
-      first.length,
-      (index) => first[index].message.nodeId == second[index].message.nodeId,
-    ).every((equal) => equal);
+    List.generate(first.length, (index) => first[index].nodeId == second[index].nodeId).every((equal) => equal);
 
 String _originalLabel(Map<String, Object?> header, String fallback) {
   final own = _map(_map(_map(header['chat_metadata'])['dshgo'])[_namespace]);

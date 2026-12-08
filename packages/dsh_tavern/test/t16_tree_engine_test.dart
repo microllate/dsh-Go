@@ -38,6 +38,42 @@ void main() {
     expect(h.model.bodies, hasLength(calls));
   });
 
+  test('background export preserves the active path and alternate branches', () async {
+    final h = await _open();
+    final character = await h.engine.importCard(_card());
+    final chat = await h.engine.createChat(character.id);
+    final original = _done(await h.engine.send(chat, '你好 🌧').toList());
+    _done(await h.engine.regenerate(chat, original.nodeId).toList());
+    _done(await h.engine.send(chat, 'alternate continuation').toList());
+    await h.engine.selectSibling(chat, original.nodeId, 0);
+
+    const fileName = '雨夜.jsonl';
+    final destination = await h.directory.createTemp('export-');
+    final paths = await h.engine.exportChatToDirectory(chat, destination.path, fileName: fileName);
+    final expected = await h.engine.exportChat(chat, fileName: fileName);
+    expect(paths, hasLength(2));
+    for (var index = 0; index < paths.length; index++) {
+      final name = expected[index].fileName;
+      expect(paths[index], '${destination.path}/$name');
+      final actual = StChatDocument.decode(name, await File(paths[index]).readAsBytes());
+      final ordinary = StChatDocument.decode(name, expected[index].bytes);
+      expect(actual.messages, ordinary.messages);
+      final metadata = _map(actual.header['chat_metadata']);
+      final ordinaryMetadata = _map(ordinary.header['chat_metadata']);
+      expect(metadata['integrity'], isNot(ordinaryMetadata['integrity']));
+      expect(
+        {
+          ...actual.header,
+          'chat_metadata': {...metadata}..remove('integrity'),
+        },
+        {
+          ...ordinary.header,
+          'chat_metadata': {...ordinaryMetadata}..remove('integrity'),
+        },
+      );
+    }
+  });
+
   test('previews keep sixty-four Unicode code points and exact role speaker time and visibility', () async {
     final h = await _open();
     final text = '${List.filled(40, '😀汉').join()}\nTAIL';

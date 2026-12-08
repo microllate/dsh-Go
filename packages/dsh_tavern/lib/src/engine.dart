@@ -1497,16 +1497,32 @@ class TavernEngine implements Tavern {
 
   @override
   Future<List<TavernChatFile>> exportChat(String chatId, {String? fileName}) => _operation(() {
-    final active = _turns[chatId];
-    final usageOverrides = <String, TavernUsage?>{
-      if (active != null && active.reply != null && active.toolRequests.length > 1)
-        active.reply!.nodeId: active.inspection.reportedUsage,
-    };
+    final usageOverrides = _exportUsageOverrides(chatId);
     return List<TavernChatFile>.unmodifiable([
       for (final document in _chatCodec.exportChat(_store, chatId, fileName: fileName, usageOverrides: usageOverrides))
         TavernChatFile(fileName: document.fileName, bytes: document.encode()),
     ]);
   });
+
+  Map<String, TavernUsage?> _exportUsageOverrides(String chatId) {
+    final active = _turns[chatId];
+    return {
+      if (active != null && active.reply != null && active.toolRequests.length > 1)
+        active.reply!.nodeId: active.inspection.reportedUsage,
+    };
+  }
+
+  /// Writes portable chat files to a new export directory in a worker isolate.
+  Future<List<String>> exportChatToDirectory(String chatId, String destination, {required String fileName}) =>
+      _operation(
+        () => _writeChatExport(
+          '${directory.path}/tavern.sqlite3',
+          chatId,
+          destination,
+          fileName,
+          _exportUsageOverrides(chatId),
+        ),
+      );
 
   @override
   Future<void> deleteChat(String chatId) => _operation(
@@ -6587,3 +6603,17 @@ String _plainText(String text) => text
     .replaceAll('&amp;', '&')
     .replaceAll(RegExp(r'\s+'), ' ')
     .trim();
+
+Future<List<String>> _writeChatExport(
+  String database,
+  String chatId,
+  String destination,
+  String fileName,
+  Map<String, TavernUsage?> usageOverrides,
+) => Isolate.run(
+  () => ChatStore.readSnapshot(
+    database,
+    (store) =>
+        ChatJsonlCodec().writeChat(store, chatId, destination, fileName: fileName, usageOverrides: usageOverrides),
+  ),
+);
