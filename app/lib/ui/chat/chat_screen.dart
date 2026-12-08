@@ -89,6 +89,7 @@ import '../workspace/workspace_switcher.dart' show showWorkspaceSheet;
 import '../workspace/workspaces_page.dart';
 import 'balance_widgets.dart';
 import 'chat_header.dart';
+import 'chat_root_control.dart';
 import 'chat_list.dart';
 import 'composer.dart';
 import 'composer_toast.dart';
@@ -1782,6 +1783,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       generate: readOnly ? null : generate,
       risk: !pillsBesideStrip,
     );
+    final showRootControl = local && !isChild && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    Widget composerBar({Widget? firstCapsule}) => NativeComposerBar(
+      sessionId: sessionId,
+      visible: !running,
+      leading: pillsInCapsules ? composerPills : null,
+      firstCapsule: firstCapsule,
+      strip: false,
+    );
     final headerHeight = typing ? MediaQuery.paddingOf(context).top + AppSpace.sm : ChatHeader.heightOf(context);
 
     Widget backdrop(Widget child) => widget.backdrop ? WallpaperBackdrop(child: child) : child;
@@ -1913,8 +1922,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                         scrolledUnder: sessionId == null ? null : _scrolledUnder,
                         title: title,
                         status: status,
-                        showRootControl:
-                            local && !isChild && !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
                         detail: !narrow || isChild
                             ? null
                             : folderLabel(
@@ -2142,12 +2149,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                 if (!readOnly)
                                   _DockAside(
                                     aside: typing,
-                                    child: NativeComposerBar(
-                                      sessionId: sessionId,
-                                      visible: !running,
-                                      leading: pillsInCapsules ? composerPills : null,
-                                      strip: false,
-                                    ),
+                                    child: showRootControl
+                                        ? ChatRootControl(builder: (_, capsule) => composerBar(firstCapsule: capsule))
+                                        : composerBar(),
                                   ),
                                 if (_preparedPhoneSkill case final prepared?)
                                   Card(

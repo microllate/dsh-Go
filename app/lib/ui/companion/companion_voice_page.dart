@@ -379,6 +379,7 @@ class _CompanionVoicePageState extends ConsumerState<CompanionVoicePage> {
               ),
             for (final (source, title, hint) in [
               (CompanionVoiceSource.deepseek, l10n.speechVoiceDeepseek, l10n.speechVoiceDeepseekHint),
+              (CompanionVoiceSource.edgeXiaoxiao, edgeXiaoxiaoLabel, null),
               (CompanionVoiceSource.system, l10n.companionVoiceSystem, l10n.companionVoiceSystemHint),
               (CompanionVoiceSource.preset, l10n.companionVoicePreset, l10n.companionVoicePresetHint),
               (CompanionVoiceSource.openai, l10n.companionVoiceOpenai, l10n.companionVoiceOpenaiHint),

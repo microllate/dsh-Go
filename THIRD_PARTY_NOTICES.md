@@ -217,6 +217,13 @@ Libraries.dev metal-fx, translated to Flutter GLSL.
 
 酒馆引擎里另有几处移植，许可写在各自的文件头或同目录的许可文件里：Fuse.js 7.1.0（Apache-2.0，`packages/dsh_tavern/lib/src/slash/FUSE-LICENSE.txt`）、json-logic-js（MIT，`packages/dsh_tavern/lib/src/state/JSONLOGIC-LICENSE.txt`）、Unicode 16.0.0 数据（Unicode 许可，`packages/dsh_tavern/lib/src/slash/UNICODE-NAME-LICENSE.txt`）、seedrandom 3.0.5（MIT，David Bau，许可原文在 `packages/dsh_tavern/lib/src/macros/macro_engine.dart`）、Handlebars 4.7.9 与 Moment 2.30.1 的有限行为（各自文件头注明）。
 
+### Operit / edge-tts（LGPL-3.0-only）
+
+`app/lib/speech/edge_speech_handshake.dart` 从 Operit 的 `EdgeSpeechHandshake.kt` 移植，
+参考 [Operit 分支 c632f8d](https://github.com/microllate/Operit/tree/c632f8d77b051489cae83f9f4773ed55141d9dc8)。
+原实现基于 [rany2/edge-tts](https://github.com/rany2/edge-tts)。
+版权归各上游项目及贡献者。Operit 许可原文随 APK 收录于 `app/assets/licenses/operit-LGPL-3.0.txt`。
+
 ## 二、素材
 
 ### Phosphor Icons（MIT）

@@ -2773,6 +2773,8 @@ class _CompanionPageState extends ConsumerState<CompanionPage> implements Compan
                             CompanionVoiceSettings(on: true, follow: true) => l10n.speechVoiceFollow,
                             CompanionVoiceSettings(on: true, source: CompanionVoiceSource.deepseek) =>
                               l10n.speechVoiceDeepseek,
+                            CompanionVoiceSettings(on: true, source: CompanionVoiceSource.edgeXiaoxiao) =>
+                              edgeXiaoxiaoLabel,
                             CompanionVoiceSettings(on: true, source: CompanionVoiceSource.system) =>
                               l10n.companionVoiceSystem,
                             CompanionVoiceSettings(on: true, source: CompanionVoiceSource.preset) =>

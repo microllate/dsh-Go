@@ -6,10 +6,13 @@ import '../../l10n/l10n.dart';
 import '../../phone/android_shell_channel.dart';
 import '../common/app_dialog.dart';
 import '../phone/android_shell_page.dart';
+import '../plugins/native/composer_capsules.dart' show CapsuleMetrics;
 import '../theme/theme.dart';
 
 class ChatRootControl extends StatefulWidget {
-  const ChatRootControl({super.key});
+  const ChatRootControl({super.key, required this.builder});
+
+  final Widget Function(BuildContext context, Widget? capsule) builder;
 
   @override
   State<ChatRootControl> createState() => _ChatRootControlState();
@@ -159,30 +162,29 @@ class _ChatRootControlState extends State<ChatRootControl> {
     listenable: Listenable.merge([_status, _busy]),
     builder: (context, _) {
       final status = _status.value;
-      if (!status.supported || status.backend != AndroidShellBackend.root) return const SizedBox.shrink();
-      final label = _label(context.l10n, status);
+      if (!status.supported || status.backend != AndroidShellBackend.root) return widget.builder(context, null);
+      final label = 'Root · ${_label(context.l10n, status)}';
       final theme = Theme.of(context);
-      return Padding(
-        padding: const EdgeInsets.only(left: 8),
-        child: Tooltip(
-          message: 'Root · $label',
+      return widget.builder(
+        context,
+        Tooltip(
+          message: label,
           child: GlassSurface(
             key: const ValueKey('chat-root-control'),
             tier: GlassTier.chrome,
             stadium: true,
             grouped: true,
             onTap: _open,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
+            child: SizedBox(
+              height: CapsuleMetrics.height,
+              width: 108,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text('Root', maxLines: 1, style: theme.textTheme.labelMedium),
-                    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelSmall),
-                  ],
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(label, maxLines: 1, style: theme.textTheme.labelMedium),
+                  ),
                 ),
               ),
             ),

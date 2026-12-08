@@ -21,7 +21,6 @@ import '../shell/adaptive/adaptive_scaffold.dart' show AdaptiveChrome;
 import '../shell/adaptive/detail_panel_keys.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
-import 'chat_root_control.dart';
 import 'header_schedule.dart';
 import 'model_sheet.dart' show ModelChip;
 
@@ -55,7 +54,6 @@ class ChatHeader extends ConsumerStatefulWidget {
     required this.title,
     required this.status,
     this.detail,
-    this.showRootControl = false,
     this.trailing,
     this.onOpenDrawer,
     this.onTitleTap,
@@ -68,7 +66,6 @@ class ChatHeader extends ConsumerStatefulWidget {
 
   /// What follows the status under the title (a phone: the workspace). Shortens first.
   final String? detail;
-  final bool showRootControl;
 
   /// 右侧件(模型胶囊 [ModelChip])。需要传 `grouped: true` 与顶栏共享一次
   /// 背景采样。顶栏按它的固有宽度(带不带「· 高」)和标题胶囊分地方。
@@ -261,7 +258,6 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
                       ),
                     ),
                   ),
-                  if (widget.showRootControl) const ChatRootControl() else const SizedBox.shrink(),
                   // The agents capsule, then the model chip (a subagent
                   // conversation has no model chip). Flexible: the chip
                   // takes the width this row gives it.
@@ -361,7 +357,7 @@ class _RenderChipSlot extends RenderProxyBox {}
 /// 新对话 key (they carry their own 8s); everything centred on one line.
 class _HeaderRow extends MultiChildRenderObjectWidget {
   const _HeaderRow({required this.titleFloor, required this.clockExtra, required super.children})
-    : assert(children.length == 5);
+    : assert(children.length == 4);
 
   final double titleFloor;
 
@@ -451,7 +447,7 @@ class _RenderHeaderRow extends RenderBox
   @override
   void performLayout() {
     assert(constraints.hasBoundedWidth && constraints.hasBoundedHeight);
-    final [lead, title, root, trailing, fresh] = _pieces;
+    final [lead, title, trailing, fresh] = _pieces;
     final width = constraints.maxWidth;
     final height = constraints.maxHeight;
     final loose = BoxConstraints(maxWidth: width, maxHeight: height);
@@ -460,9 +456,7 @@ class _RenderHeaderRow extends RenderBox
     // What the title pill and the trailing pieces share.
     // No gap after an empty left piece (≡ handed to the rail).
     final leadEnd = lead.size.width == 0 ? 0.0 : lead.size.width + _gap;
-    final available = math.max(0.0, width - leadEnd - fresh.size.width);
-    root.layout(BoxConstraints(maxWidth: available, maxHeight: height), parentUsesSize: true);
-    final room = math.max(0.0, available - root.size.width);
+    final room = math.max(0.0, width - leadEnd - fresh.size.width);
     final titleWhole = title.getMaxIntrinsicWidth(height);
     var trailingMax = room;
     if (_chipIn(trailing) case final chip?) {
@@ -490,7 +484,6 @@ class _RenderHeaderRow extends RenderBox
         (child.parentData! as _HeaderRowParentData).offset = Offset(x, (height - child.size.height) / 2);
     place(lead, 0);
     place(title, leadEnd);
-    place(root, leadEnd + title.size.width);
     place(fresh, width - fresh.size.width);
     place(trailing, width - fresh.size.width - trailing.size.width);
     size = constraints.constrain(Size(width, height));

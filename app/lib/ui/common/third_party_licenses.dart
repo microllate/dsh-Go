@@ -61,6 +61,9 @@ void registerThirdPartyLicenses() {
     yield LicenseEntryWithLineBreaks(<String>[
       'Lodash',
     ], await rootBundle.loadString('assets/licenses/lodash-4.17.21-LICENSE.txt'));
+    yield LicenseEntryWithLineBreaks(<String>[
+      'Operit / edge-tts',
+    ], await rootBundle.loadString('assets/licenses/operit-LGPL-3.0.txt'));
     // The streaming recognizer's model, downloaded on demand (語音 › 实时识别).
     yield LicenseEntryWithLineBreaks(<String>[
       'Streaming Zipformer zh-en (sherpa-onnx)',
@@ -190,6 +193,7 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.''';
+
 /// Libraries.dev (UI effects in lib/ui/fx), commit 387b049.
 const _librariesDevMit = '''
 MIT License

@@ -151,12 +151,13 @@ class ComposerCapsule extends ConsumerWidget {
 /// capsules slide out under the screen's edge, not the composer's. A
 /// [leading] widget stays put at the left; the band starts after it.
 class ComposerCapsuleRow extends StatelessWidget {
-  const ComposerCapsuleRow({super.key, required this.items, this.leading, this.bleed = 12});
+  const ComposerCapsuleRow({super.key, required this.items, this.leading, this.firstCapsule, this.bleed = 12});
 
   final List<CapsuleItem> items;
 
   /// Pinned before the capsules (the chat's pills), centred on the row.
   final Widget? leading;
+  final Widget? firstCapsule;
 
   /// How far the band reaches past the row on each side.
   final double bleed;
@@ -176,7 +177,7 @@ class ComposerCapsuleRow extends StatelessWidget {
             : Row(
                 children: [
                   leading,
-                  if (items.isNotEmpty) ...[
+                  if (firstCapsule != null || items.isNotEmpty) ...[
                     const SizedBox(width: CapsuleMetrics.gap),
                     // Under the pinned pills nothing slides: the band starts here.
                     Expanded(child: _band(left: 0)),
@@ -201,8 +202,9 @@ class ComposerCapsuleRow extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(left, shadowRoom, bleed, shadowRoom),
             child: Row(
               children: [
+                ?firstCapsule,
                 for (final (i, item) in items.indexed) ...[
-                  if (i > 0) const SizedBox(width: CapsuleMetrics.gap),
+                  if (i > 0 || firstCapsule != null) const SizedBox(width: CapsuleMetrics.gap),
                   ComposerCapsule(key: ValueKey(item.id), item: item),
                 ],
               ],
@@ -248,13 +250,20 @@ List<CapsuleItem> composerCapsules(
 /// The row on the chat screen. [visible] false (a reply generating, read
 /// only) folds it away; with no capsules and no [leading] it takes no room.
 class ComposerCapsuleBar extends ConsumerStatefulWidget {
-  const ComposerCapsuleBar({super.key, required this.sessionId, required this.visible, this.leading});
+  const ComposerCapsuleBar({
+    super.key,
+    required this.sessionId,
+    required this.visible,
+    this.leading,
+    this.firstCapsule,
+  });
 
   final String? sessionId;
   final bool visible;
 
   /// See [ComposerCapsuleRow.leading].
   final Widget? leading;
+  final Widget? firstCapsule;
 
   @override
   ConsumerState<ComposerCapsuleBar> createState() => _ComposerCapsuleBarState();
@@ -264,6 +273,7 @@ class _ComposerCapsuleBarState extends ConsumerState<ComposerCapsuleBar> {
   /// The last capsules and pills shown: they stay while the row folds away.
   List<CapsuleItem> _last = const [];
   Widget? _lastLeading;
+  Widget? _lastFirstCapsule;
 
   @override
   Widget build(BuildContext context) {
@@ -282,21 +292,23 @@ class _ComposerCapsuleBarState extends ConsumerState<ComposerCapsuleBar> {
         ),
     ];
     final leading = widget.leading;
-    final open = widget.visible && (items.isNotEmpty || leading != null);
+    final firstCapsule = widget.firstCapsule;
+    final open = widget.visible && (items.isNotEmpty || leading != null || firstCapsule != null);
     if (open) {
       _last = items;
       _lastLeading = leading;
+      _lastFirstCapsule = firstCapsule;
     }
     return RiseReveal(
       open: open,
-      child: _last.isEmpty && _lastLeading == null
+      child: _last.isEmpty && _lastLeading == null && _lastFirstCapsule == null
           ? const SizedBox(width: double.infinity)
           // The chat page's pet stands on the row's top edge, above the
           // capsules (never on them); not while the row sinks.
           : PetPerch(
               kind: PerchKind.plugin,
               active: open,
-              child: ComposerCapsuleRow(items: _last, leading: _lastLeading),
+              child: ComposerCapsuleRow(items: _last, leading: _lastLeading, firstCapsule: _lastFirstCapsule),
             ),
     );
   }

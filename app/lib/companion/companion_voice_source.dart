@@ -17,10 +17,13 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../speech/deepseek_speech.dart';
+import '../speech/edge_xiaoxiao.dart';
 
 /// The order the voice page lists them in. [deepseek] is DeepSeek's own speech
 /// API, paid by the signed-in account or the API key (deepseek_speech.dart).
-enum CompanionVoiceSource { deepseek, system, preset, openai, custom }
+enum CompanionVoiceSource { deepseek, edgeXiaoxiao, system, preset, openai, custom }
+
+const edgeXiaoxiaoLabel = 'Microsoft Edge · 晓晓';
 
 /// Her style, for services that take one, when the person hasn't written their own.
 const companionVoiceStyleDefault = '用自然、温柔、带一点俏皮的少女语气说，像在陪朋友聊天。';
@@ -264,7 +267,7 @@ class CompanionVoiceSettings {
   /// Whether the chosen source has what it needs to be asked at all.
   bool get configured => switch (source) {
     // Who pays is only known when asking (deepseek_speech.dart).
-    CompanionVoiceSource.deepseek || CompanionVoiceSource.system => true,
+    CompanionVoiceSource.deepseek || CompanionVoiceSource.edgeXiaoxiao || CompanionVoiceSource.system => true,
     CompanionVoiceSource.preset =>
       presetKey.trim().isNotEmpty && (cloning ? cloneSample.isNotEmpty : presetVoice.trim().isNotEmpty),
     CompanionVoiceSource.openai => openaiBase.trim().isNotEmpty && openaiVoice.trim().isNotEmpty,
@@ -530,6 +533,21 @@ Future<CompanionVoiceAudio> fetchCompanionVoice(
   DeepSeekSpeechResolver? deepseek,
 }) async {
   if (settings.source == CompanionVoiceSource.deepseek) return _deepseek(settings, text, deepseek, timeout);
+  if (settings.source == CompanionVoiceSource.edgeXiaoxiao) {
+    try {
+      final bytes = await synthesizeEdgeXiaoxiao(text, timeout);
+      if (companionAudioKind(bytes) != 'mp3') throw const CompanionVoiceError('Edge TTS returned invalid audio');
+      return CompanionVoiceAudio(bytes, 'mp3');
+    } on TimeoutException {
+      throw const CompanionVoiceError('timeout');
+    } on FormatException catch (error) {
+      throw CompanionVoiceError(error.message);
+    } on WebSocketException {
+      throw const CompanionVoiceError('Edge TTS connection failed');
+    } on IOException {
+      throw const CompanionVoiceError('Edge TTS connection failed');
+    }
+  }
   if (settings.cloning) {
     final voice = await companionCloneVoice(settings.cloneSample);
     settings = settings.copyWith(presetVoices: {...settings.presetVoices, settings.preset: voice});
@@ -555,6 +573,7 @@ Future<CompanionVoiceAudio> fetchCompanionVoice(
       ),
       CompanionVoiceSource.custom => _custom(settings, text, client),
       CompanionVoiceSource.deepseek ||
+      CompanionVoiceSource.edgeXiaoxiao ||
       CompanionVoiceSource.system ||
       CompanionVoiceSource.preset => throw const CompanionVoiceError('system voice is not fetched'),
     }.timeout(timeout);
